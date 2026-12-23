@@ -74,6 +74,12 @@ kind load docker-image --name "$CLUSTER_NAME" --nodes="$CLUSTER_NAME-worker,$CLU
 ## Starts squid and waits for pods to be ready
 start_squid
 squid_worker_pods=$(get_squid_worker_pod)
+echo "===== NOFILE PROBE ====="
+docker exec "$CLUSTER_NAME-worker" sh -c 'echo node-container-hard=$(ulimit -Hn); grep -i "open files" /proc/$(pgrep -o containerd)/limits; containerd --version; runc --version | head -1' || :
+kubectl run nofile-probe --restart=Never --image=squid:customtest --image-pull-policy=Never --overrides='{"spec":{"nodeName":"'"$CLUSTER_NAME"'-worker"}}' --command -- sh -c 'echo pod-soft=$(ulimit -n) pod-hard=$(ulimit -Hn)' || :
+sleep 15; kubectl logs nofile-probe || :; kubectl delete pod nofile-probe --wait=false || :
+kubectl get pods -A -o wide | grep squid || :
+echo "===== END NOFILE PROBE ====="
 
 common_helm_args=()
 [[ "${TEST_WINDOWS-}" == "true" ]] && common_helm_args+=(--set targetNodeOs="windows")
