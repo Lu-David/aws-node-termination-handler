@@ -65,6 +65,21 @@ function start_squid() {
   done
 }
 
+
+function debug_dump() {
+  echo "===== DEBUG $1 ====="
+  date -u +"%Y-%m-%dT%T.%3NZ"
+  kubectl get pods -A -o wide || :
+  for p in $(kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}' | grep -E "squid|termination-handler|metadata-mock" || :); do
+    ns=${p%%/*}; name=${p##*/}
+    echo "----- describe $p -----"; kubectl describe pod -n "$ns" "$name" || :
+    echo "----- logs $p -----"; kubectl logs -n "$ns" "$name" --all-containers --timestamps 2>&1 | tail -80 || :
+    echo "----- logs --previous $p -----"; kubectl logs -n "$ns" "$name" --all-containers --previous --timestamps 2>&1 | tail -80 || :
+  done
+  echo "----- events -----"; kubectl get events -A --sort-by=.lastTimestamp 2>&1 | tail -80 || :
+  echo "===== END DEBUG $1 ====="
+}
+
 echo "Starting Webhook HTTP Proxy Test for Node Termination Handler"
 
 docker pull "$SQUID_DOCKERHUB_IMG"
@@ -74,6 +89,7 @@ kind load docker-image --name "$CLUSTER_NAME" --nodes="$CLUSTER_NAME-worker,$CLU
 ## Starts squid and waits for pods to be ready
 start_squid
 squid_worker_pods=$(get_squid_worker_pod)
+debug_dump after-start-squid
 
 common_helm_args=()
 [[ "${TEST_WINDOWS-}" == "true" ]] && common_helm_args+=(--set targetNodeOs="windows")
@@ -198,6 +214,7 @@ else
     echo "❌ Webhook POST did not use http proxy"
 fi
 
+debug_dump on-failure
 echo "=====================================   SQUID LOGS   ===================================================="
 kubectl exec -i "$(echo "${squid_worker_pods}" | cut -d' ' -f1)" -- cat /var/log/squid/access.log
 echo "===================================== END SQUID LOGS ===================================================="

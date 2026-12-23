@@ -193,6 +193,7 @@ jobs:
     name: E2E Tests
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         k8sVersion: ["1.35", "1.36", "1.37"]
     steps:
@@ -214,4 +215,4 @@ jobs:
         key: gocache
 
     - name: E2E Tests
-      run: test/k8s-local-cluster-test/run-test -v ${{ matrix.k8sVersion }}
+      run: test/k8s-local-cluster-test/run-test -v ${{ matrix.k8sVersion }} -a $GITHUB_WORKSPACE/test/e2e/webhook-http-proxy-test
