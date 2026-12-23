@@ -90,6 +90,11 @@ kind load docker-image --name "$CLUSTER_NAME" --nodes="$CLUSTER_NAME-worker,$CLU
 start_squid
 squid_worker_pods=$(get_squid_worker_pod)
 debug_dump after-start-squid
+echo "===== NOFILE PROBE ====="
+docker exec "$CLUSTER_NAME-worker" sh -c 'grep -i "open files" /proc/$(pgrep -o containerd)/limits; grep -i LimitNOFILE /etc/systemd/system/containerd.service /lib/systemd/system/containerd.service /etc/systemd/system/containerd.service.d/* 2>/dev/null; containerd --version' || :
+kubectl run nofile-probe --restart=Never --image=squid:customtest --image-pull-policy=Never --overrides='{"spec":{"nodeName":"'"$CLUSTER_NAME"'-worker"}}' --command -- sh -c 'ulimit -n; ulimit -Hn' || :
+sleep 15; kubectl logs nofile-probe || :; kubectl delete pod nofile-probe --wait=false || :
+echo "===== END NOFILE PROBE ====="
 
 common_helm_args=()
 [[ "${TEST_WINDOWS-}" == "true" ]] && common_helm_args+=(--set targetNodeOs="windows")
